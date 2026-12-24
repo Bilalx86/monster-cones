@@ -257,9 +257,9 @@ class World {
   }
 
   crew() {    const looks = [
-      { skin: '#b9804f', hair: '#17120f', shirt: '#c8342c', pants: '#2a3244', beard: true },
-      { skin: '#d9a679', hair: '#4a2c17', shirt: '#2f6fc4', pants: '#4a4438', cap: '#e8a91e' },
-      { skin: '#eec19d', hair: '#c9913f', shirt: '#e9e2cf', pants: '#33483a', long: true }
+      { skin: '#b9804f', hair: '#17120f', shirt: '#c8342c', pants: '#2a3244', fade: true, moustache: true } /* Ahmad */,
+      { skin: '#d6a278', hair: '#5a3519', shirt: '#2f6fc4', pants: '#4a4438', curls: true, moustache: true } /* Gabriel */,
+      { skin: '#eec19d', hair: '#dcae52', shirt: '#e9e2cf', pants: '#33483a', mullet: true } /* Jack */
     ];
     const rug = this.box(4.4, .02, 10.4, this.mat('#7c2f3a'), 9.8, .012, 4); this.box(4, .022, 10, this.mat('#c98b45'), 9.8, .014, 4); this.box(3.6, .024, 9.6, this.mat('#7c2f3a'), 9.8, .016, 4);
     this.workers = looks.map((L, i) => {
@@ -283,10 +283,36 @@ class World {
     const face = this.add(new THREE.SphereGeometry(.15, 22, 18), skin, 0, .15, 0, head); face.scale.set(.92, 1.15, .98);
     const eye = this.mat('#fff4ee'), pu = this.mat('#2a1512'); for (const s of [-1, 1]) { this.add(new THREE.SphereGeometry(.026, 10, 8), eye, s * .055, .175, .125, head); this.add(new THREE.SphereGeometry(.013, 8, 6), pu, s * .055, .17, .148, head); const lid = this.add(new THREE.SphereGeometry(.029, 10, 8, 0, 6.3, 0, 1.35), skin, s * .055, .177, .126, head); this.box(.055, .012, .015, hair, s * .055, .222, .135, head); this.add(new THREE.SphereGeometry(.03, 8, 8), skin, s * .14, .15, 0, head); }
     this.add(new THREE.SphereGeometry(.026, 10, 8), skin, 0, .135, .15, head); this.box(.06, .01, .012, this.mat('#8a3c33'), 0, .075, .135, head);
-    const top = this.add(new THREE.SphereGeometry(.163, 20, 14, 0, 6.3, 0, 1.45), hair, 0, .175, -.018, head); top.scale.set(.96, 1.1, 1.02);
-    if (L.beard) { const b = this.add(new THREE.SphereGeometry(.12, 16, 12, 0, 6.3, 1.5, 1.6), hair, 0, .11, .035, head); b.scale.set(1.02, 1.15, .95); }
-    if (L.cap) { const m = this.mat(L.cap), c = this.add(new THREE.SphereGeometry(.172, 20, 12, 0, 6.3, 0, 1.35), m, 0, .19, -.01, head); this.box(.2, .02, .16, m, 0, .235, .19, head); }
-    if (L.long) { const b = this.add(new THREE.CapsuleGeometry(.12, .16, 4, 12), hair, 0, .06, -.075, head); b.scale.z = .6; }
+    // Hair shaped from the head: thick(x, y, z) is how far it stands out, 0 where there is none.
+    const ss = THREE.MathUtils.smoothstep, shell = thick => {
+      const g = new THREE.SphereGeometry(.15, 72, 54), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .96 + thick(x / .15, y / .15, z / .15); p.setXYZ(i, x * k, y * k, z * k); }
+      g.computeVertexNormals(); const m = this.add(g, hair, 0, .15, 0, head); m.scale.copy(face.scale); return m;
+    };
+    if (L.fade) {      // Skin fades into hair up the back and sides, full length on top.
+      const g = new THREE.SphereGeometry(.15, 72, 54), p = g.attributes.position, col = [], a = new THREE.Color(L.skin), b = new THREE.Color(L.hair), c = new THREE.Color();
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i) / .15, z = p.getZ(i) / .15; c.copy(a).lerp(b, .95 * ss(y, -.3, .42) * (1 - ss(z, .4, .46))); col.push(c.r, c.g, c.b); }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); face.geometry = g; face.material = this.mat('#ffffff', { vertexColors: true });
+      shell((x, y, z) => .2 * ss(y - (.42 + .2 * ss(z, .1, .5)), 0, .16));
+    } else if (!L.mullet) {
+      const top = this.add(new THREE.SphereGeometry(.163, 20, 14, 0, 6.3, 0, 1.45), hair, 0, .175, -.018, head); top.scale.set(.96, 1.1, 1.02); if (L.curls) top.rotation.x = -.3;
+    }
+    if (L.curls) {
+      const n = 95, r = seeded(31), c = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), hair, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), z = new THREE.Vector3(), ax = new THREE.Vector3(1, 0, 0);
+      for (let i = 0; i < n; i++) { const y = 1 - i / n * 1.12, k = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.4; p.set(Math.cos(a) * k * .158, y * .185, Math.sin(a) * k * .162).applyAxisAngle(ax, -.42); p.y += .175; p.z -= .018; m.compose(p, q, z.setScalar(.026 + r() * .014)); c.setMatrixAt(i, m); }
+      c.castShadow = true; head.add(c);
+    }
+    // Goatee joined to the moustache at the corners of the mouth.
+    if (L.moustache) { const chin = this.add(new THREE.SphereGeometry(.05, 16, 12), hair, 0, .012, .088, head); chin.scale.set(1.05, .85, .72); this.add(new THREE.SphereGeometry(.016, 10, 8), hair, 0, .05, .118, head); }
+    if (L.moustache) for (const s of [-1, 1]) {
+      const m = this.add(new THREE.CapsuleGeometry(.0115, .042, 4, 8), hair, s * .027, .098, .138, head); m.rotation.z = Math.PI / 2 - s * .28; m.rotation.y = s * .3;
+      const j = this.add(new THREE.CapsuleGeometry(.009, .05, 4, 8), hair, s * .051, .058, .116, head); j.rotation.x = .35; j.rotation.z = s * -.1;
+    }
+    if (L.mullet) {
+      // Short on top and at the sides, long down the back.
+      shell((x, y, z) => (.17 + .035 * Math.sin(x * 16 + z * 5) * ss(y, .4, .8)) * ss(y - (z > .1 ? .12 + .5 * ss(z, .1, .55) : .12 - 1.3 * ss(-z, -.1, .3)), 0, .14));
+      for (let i = -3; i <= 3; i++) { const b = Math.abs(i) / 3, m = this.add(new THREE.CapsuleGeometry(.037, .24 - b * .04, 4, 10), hair, i * .036, .025, -.128 + b * .05, head); m.rotation.x = .14; m.rotation.z = i * .06; }
+    }
     for (const s of [-1, 1]) {
       const hip = new THREE.Vector3(s * .12, .55, -.2), knee = new THREE.Vector3(s * .2, .56, .3), foot = new THREE.Vector3(s * .2, .1, .4);
       span(limb(.085, pants), hip, knee); span(limb(.07, pants), knee, foot); this.box(.12, .1, .28, shoe, s * .2, .05, .47, g);
