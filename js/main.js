@@ -113,15 +113,23 @@ const keys = {}, stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, look = { id: nu
 const view = $('view'), SE = $('stick'), act = $('act');
 view.addEventListener('pointerdown', e => {
   if (!started || panel) return; try { view.setPointerCapture(e.pointerId); } catch (x) {}
-  if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && stick.id === null) { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; SE.classList.add('live'); SE.style.left = e.clientX + 'px'; SE.style.top = e.clientY + 'px'; }
+  if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && stick.id === null) { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; SE.classList.add('live', 'float'); SE.style.left = e.clientX + 'px'; SE.style.top = e.clientY + 'px'; }
   else if (look.id === null) { look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY; }
 });
+// Grabbing the joystick itself keeps it in place. Touching elsewhere on the left brings it to the thumb.
+const knob = SE.querySelector('i');
+function push(e) { let x = (e.clientX - stick.ox) / 52, y = (e.clientY - stick.oy) / 52; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate(${x * 42}px,${y * 42}px)`; stick.x = l < .12 ? 0 : x; stick.y = l < .12 ? 0 : y; }
+SE.addEventListener('pointerdown', e => {
+  if (!started || panel || stick.id !== null) return; e.preventDefault(); try { SE.setPointerCapture(e.pointerId); } catch (x) {}
+  const r = SE.getBoundingClientRect(); stick.id = e.pointerId; stick.ox = r.left + r.width / 2; stick.oy = r.top + r.height / 2; SE.classList.add('live'); push(e);
+});
+SE.addEventListener('pointermove', e => { if (e.pointerId === stick.id) push(e); });
 view.addEventListener('pointermove', e => {
-  if (e.pointerId === stick.id) { let x = (e.clientX - stick.ox) / 52, y = (e.clientY - stick.oy) / 52; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; SE.firstElementChild.style.transform = `translate(${x * 42}px,${y * 42}px)`; }
+  if (e.pointerId === stick.id) push(e);
   else if (e.pointerId === look.id) { const k = .0052; me.yaw -= (e.clientX - look.x) * k; me.pitch = Math.max(-1.25, Math.min(1.25, me.pitch - (e.clientY - look.y) * k)); look.x = e.clientX; look.y = e.clientY; }
 });
-const release = e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; SE.classList.remove('live'); SE.style.left = SE.style.top = ''; SE.firstElementChild.style.transform = ''; } if (e.pointerId === look.id) look.id = null; };
-view.addEventListener('pointerup', release); view.addEventListener('pointercancel', release);
+const release = e => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; SE.classList.remove('live', 'float'); SE.style.left = SE.style.top = ''; knob.style.transform = ''; } if (e.pointerId === look.id) look.id = null; };
+for (const t of [view, SE]) for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) t.addEventListener(k, release);
 const press = () => { if (panel || !started) return; SOUND.start(); holding = tap = true; act.classList.add('press'); }, lift = () => { holding = false; act.classList.remove('press'); };
 act.addEventListener('pointerdown', e => { e.preventDefault(); try { act.setPointerCapture(e.pointerId); } catch (x) {} press(); });
 for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) act.addEventListener(k, lift);
@@ -236,7 +244,7 @@ function ui() {
   const starving = S.hunger >= capH(), next = S.bong < 49 && S.cash >= E.bongCost(S.bong + 1), A = world.arrow; let to = null, h = '';
   if (S.left > 0 && !phase) {
     if (starving && !atFridge()) { to = 'f'; h = 'You have the munchies. Go to the fridge'; } else if (S.lock > 0) h = `Too high to smoke. ${Math.ceil(S.lock)} s to come down`;
-    else if (S.held === 'empty' && !atPile() && !atFridge()) { to = 'p'; if (S.cones < 3) h = 'Walk up to the weed pile. Left thumb walks, right thumb looks'; }
+    else if (S.held === 'empty' && !atPile() && !atFridge()) { to = 'p'; if (S.cones < 3) h = 'Walk up to the weed pile. Push the joystick to walk, drag the right side to look'; }
     else if (S.cones < 2) h = { empty: 'Tap the button to grab a bud', bud: 'Now crush it', ground: 'Pack the cone', packed: 'Smoke it' }[S.held]; else if (next && S.bong < 4) h = 'You can afford a new bong. Open the shop';
   }
   if (S.left > 0) hint(h); $('shopBtn').style.background = next ? 'var(--lime)' : ''; $('shopBtn').style.color = next ? '#13230f' : '';
