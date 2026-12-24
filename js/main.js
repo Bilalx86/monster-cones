@@ -52,7 +52,7 @@ addEventListener('resize', resize);
 function applyState() {
   world.setPile(S.left / E.TOTAL, true); world.board(S.left); world.setTier(S.bong); hands.setBong(S.bong); world.workers.forEach((w, i) => w.hired = S.crew[i]); SOUND.on = S.sound !== false; world.setDoor(S.done ? 1 : 0); tags(); titleText();
 }
-const tags = () => world.workers.forEach((w, i) => w.label(E.crew[i].name, S.crew[i] ? E.crewGpm(i, S.bong) + ' g/min' : 'Hire for $' + E.crew[i].price.toLocaleString('en-US')));
+const tags = () => world.workers.forEach((w, i) => w.label(E.crew[i].name, S.crew[i] ? E.crewGpm(i, S.bong) + ' g/min' : 'Hire on the computer'));
 
 /* ---------- actions ---------- */
 let phase = null, pt = 0, holding = false, tap = false, lastGrab = null;
@@ -60,13 +60,14 @@ const capH = () => E.hungerCap(S.hunLv), capG = () => E.highCap(S.highLv);
 const near = p => Math.hypot(me.p.x - p.x, me.p.z - p.z);
 const atPile = () => S.left > 0 && Math.hypot(me.p.x, me.p.z + 9) < world.pileR + 2.1;
 const atFridge = () => near(world.fridgePos) < 2.7;
-const seat = () => world.workers.findIndex((w, i) => !S.crew[i] && near(w.pos) < 1.9);
+const atPC = () => near(world.pcPos) < 2.1;
 
 // What the round button does right now.
 function action() {
   if (S.left <= 0) return { t: 'Done', off: 1 };
-  const s = seat(); if (s >= 0) { const c = E.crew[s]; return { t: 'Hire', s: '$' + c.price.toLocaleString('en-US'), off: S.cash < c.price, why: c.name + ' costs $' + c.price.toLocaleString('en-US'), once: 1, go: () => hire(s) }; }
-  if (atFridge() && S.hunger > 0) return { t: 'Eat', go: () => begin('eat') };
+  const eat = atFridge() && S.hunger > 0;
+  if (atPC() && !(eat && near(world.fridgePos) < near(world.pcPos))) return { t: 'Use', s: 'computer', once: 1, go: () => open('shop') };
+  if (eat) return { t: 'Eat', go: () => begin('eat') };
   if (S.held === 'empty') return atPile() ? { t: 'Grab weed', go: () => begin('grab') } : { t: 'Grab weed', s: 'at the pile', off: 1, why: 'Walk up to the weed pile first' };
   if (S.held === 'bud') return { t: 'Crush', go: () => begin('crush') };
   if (S.held === 'ground') return { t: 'Pack cone', go: () => begin('pack') };
@@ -134,12 +135,12 @@ const press = () => { if (panel || !started) return; SOUND.start(); holding = ta
 act.addEventListener('pointerdown', e => { e.preventDefault(); try { act.setPointerCapture(e.pointerId); } catch (x) {} press(); });
 for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) act.addEventListener(k, lift);
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('keydown', e => { if (e.target.id === 'saveCode') return; if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; } keys[e.code] = 1; if (!started) return; if (e.code === 'Escape' && panel) return close(); if ((e.code === 'Space' || e.code === 'KeyE') && !panel) { e.preventDefault(); press(); } if (e.code === 'KeyB') panel ? close() : open('shop'); });
+addEventListener('keydown', e => { if (e.target.id === 'saveCode') return; if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; } keys[e.code] = 1; if (!started) return; if (e.code === 'Escape' && panel) return close(); if ((e.code === 'Space' || e.code === 'KeyE') && !panel) { e.preventDefault(); press(); } if (e.code === 'KeyB') panel ? close() : atPC() && S.left > 0 && open('shop'); });
 addEventListener('keyup', e => { keys[e.code] = 0; if (e.code === 'Space' || e.code === 'KeyE') { if (!panel && started) e.preventDefault(); lift(); } });
 addEventListener('blur', () => { for (const k in keys) keys[k] = 0; lift(); });
 
 /* ---------- shop ---------- */
-let tab = 'bongs', thumbs = {}, studio = null, want = [], shopKey = '';
+let tab = null, thumbs = {}, studio = null, want = [], shopKey = '';
 function thumb(i) {
   if (thumbs[i]) return thumbs[i];
   try {
@@ -153,7 +154,9 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 function buyBtn(cost, fn) { const b = el('button', 'buy num', money(cost).replace('.00', '')); b.dataset.cost = cost; b.disabled = S.cash < cost; b.onclick = () => { SOUND.start(); fn(); drawShop(); }; return b; }
 function drawShop() {
   const L = $('shopList'), keep = L.scrollTop, same = shopKey === tab; shopKey = tab; L.textContent = ''; want = [];
-  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  document.querySelectorAll('.task [data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+  $('win').hidden = !tab; $('wall').src = thumb(S.bong); $('wallT').textContent = BONGS.LIST[S.bong].name; if (!tab) return;
+  $('winT').textContent = { bongs: 'Bong Shop', body: 'Tolerance', crew: 'Crew' }[tab]; $('winF').textContent = { bongs: `${S.bong + 1} of 50 bongs owned`, body: `Hunger ${S.hunLv} of 50, high ${S.highLv} of 50`, crew: `${S.crew.filter(Boolean).length} of 3 hired` }[tab];
   if (tab === 'bongs') {
     BONGS.LIST.forEach((d, i) => {
       const r = el('div', 'row' + (i === S.bong + 1 ? ' next' : i > S.bong ? ' lock' : '')), im = el(thumbs[i] ? 'img' : 'div', 'ph'); if (thumbs[i]) { im.src = thumbs[i]; im.alt = ''; } else want.push([i, im]);
@@ -173,8 +176,8 @@ function drawShop() {
 }
 function open(id) { panel = id; lift(); $(id).hidden = false; if (id === 'shop') { shopKey = ''; drawShop(); } else menuText(); }
 function close() { $(panel).hidden = true; panel = null; save(); }
-document.querySelectorAll('[data-close]').forEach(b => b.onclick = close); document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; drawShop(); });
-$('shopBtn').onclick = $('cash').onclick = () => open('shop'); $('menuBtn').onclick = () => open('menu');
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = close); document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SOUND.start(); tab = tab === b.dataset.tab ? null : b.dataset.tab; drawShop(); }); $('winX').onclick = () => { tab = null; drawShop(); };
+let guide = 0; $('cash').onclick = () => { guide = performance.now() + 9000; }; $('menuBtn').onclick = () => open('menu');
 function menuText() { $('sndBtn').textContent = S.sound ? 'Sound is on' : 'Sound is off'; $('record').textContent = `Played ${clock(S.time)}. ${S.cones.toLocaleString('en-US')} cones smoked, ${S.meals.toLocaleString('en-US')} meals eaten.`; $('wipe').className = 'menu-btn'; $('wipe').textContent = 'Start a new game'; if (!$('saveNote').textContent) $('saveNote').textContent = 'Your game saves on this device by itself.'; }
 $('sndBtn').onclick = () => { S.sound = !S.sound; SOUND.on = S.sound; menuText(); };
 $('wipe').onclick = () => { const w = $('wipe'); if (!w.classList.contains('sure')) { w.classList.add('sure'); w.textContent = 'Tap again to erase this game'; return; } newGame(); close(); };
@@ -243,12 +246,15 @@ function ui() {
   // guidance
   const starving = S.hunger >= capH(), next = S.bong < 49 && S.cash >= E.bongCost(S.bong + 1), A = world.arrow; let to = null, h = '';
   if (S.left > 0 && !phase) {
-    if (starving && !atFridge()) { to = 'f'; h = 'You have the munchies. Go to the fridge'; } else if (S.lock > 0) h = `Too high to smoke. ${Math.ceil(S.lock)} s to come down`;
+    if (starving && !atFridge()) { to = 'f'; h = 'You have the munchies. Go to the fridge'; }
+    else if (performance.now() < guide && !atPC()) { to = 'c'; h = 'Upgrades are on the computer, next to the fridge'; }
+    else if (next && S.bong < 4 && S.held === 'empty' && !atPC()) { to = 'c'; h = 'You can afford a new bong. Go to the computer'; } else if (S.lock > 0) h = `Too high to smoke. ${Math.ceil(S.lock)} s to come down`;
+    else if (atPC() && S.bong < 2) h = 'Tap the button to use the computer';
     else if (S.held === 'empty' && !atPile() && !atFridge()) { to = 'p'; if (S.cones < 3) h = 'Walk up to the weed pile. Push the joystick to walk, drag the right side to look'; }
-    else if (S.cones < 2) h = { empty: 'Tap the button to grab a bud', bud: 'Now crush it', ground: 'Pack the cone', packed: 'Smoke it' }[S.held]; else if (next && S.bong < 4) h = 'You can afford a new bong. Open the shop';
+    else if (S.cones < 2) h = { empty: 'Tap the button to grab a bud', bud: 'Now crush it', ground: 'Pack the cone', packed: 'Smoke it' }[S.held];
   }
-  if (S.left > 0) hint(h); $('shopBtn').style.background = next ? 'var(--lime)' : ''; $('shopBtn').style.color = next ? '#13230f' : '';
-  A.visible = !!to; if (to === 'f') { A.position.x = -12; A.position.z = 4; A.userData.y = 2.9; } else if (to) { A.position.x = 0; A.position.z = -9; A.userData.y = 5.4 * world.ps + 1.1; }
+  if (S.left > 0) hint(h); $('cash').style.background = next ? 'var(--lime)' : ''; $('cash').style.color = next ? '#13230f' : ''; world.pcScreen(next); world.pcLabel.tag.visible = near(world.pcPos) > 2.4;
+  A.visible = !!to; if (to === 'f') { A.position.x = -12; A.position.z = 4; A.userData.y = 2.9; } else if (to === 'c') { A.position.x = -12; A.position.z = .2; A.userData.y = 3; } else if (to) { A.position.x = 0; A.position.z = -9; A.userData.y = 5.4 * world.ps + 1.1; }
   if (panel === 'shop') { $('shopCash').textContent = money(S.cash); document.querySelectorAll('.buy').forEach(b => b.disabled = S.cash < +b.dataset.cost); const L = $('shopList'), mid = L.scrollTop + L.clientHeight / 2; want.sort((a, b) => Math.abs(a[1].parentNode.offsetTop - L.offsetTop - mid) - Math.abs(b[1].parentNode.offsetTop - L.offsetTop - mid)); const w = want.shift(); if (w && w[1].isConnected) { const i = el('img', 'ph'); i.alt = ''; i.src = thumb(w[0]); w[1].replaceWith(i); } }
 }
 function frame(now) {
@@ -262,7 +268,7 @@ function frame(now) {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(true); lift(); } last = performance.now(); }); addEventListener('pagehide', () => save(true));
 
 resize(); applyState(); ui(); requestAnimationFrame(frame); $('playBtn').disabled = false; $('playBtn').textContent = 'Play'; openCloud();
-if (document.fonts) document.fonts.ready.then(() => { world.shown = null; world.workers.forEach(w => w.label.k = null); tags(); });
+if (document.fonts) document.fonts.ready.then(() => { world.shown = null; world.workers.forEach(w => w.label.k = null); world.pcLabel.k = world.pcReady = null; tags(); });
 // For testing from the console: MC.S is the save, MC.tick(dt) steps the game.
 window.MC = { get S() { return S; }, me, world, hands, tick, ui, begin, applyState, thumb, buyBong, buyTol, hire, cam, renderer, scene, get phase() { return phase; }, get pt() { return pt; }, set pt(v) { pt = v; } };
 }

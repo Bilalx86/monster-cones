@@ -80,7 +80,7 @@ function budGeometry() {
 
 class World {
   constructor(scene) {
-    this.scene = scene; this.boxes = []; this.rnd = seeded(42); this.room(); this.props(); this.pile(); this.fridge(); this.crew();
+    this.scene = scene; this.boxes = []; this.rnd = seeded(42); this.room(); this.props(); this.pile(); this.fridge(); this.computer(); this.crew();
     this.puffs = new Puffs(scene, 110);
     const a = this.arrow = new THREE.Mesh(new THREE.ConeGeometry(.28, .6, 4), new THREE.MeshBasicMaterial({ color: '#c6f432' })); a.rotation.x = Math.PI; a.visible = false; scene.add(a);
   }
@@ -228,8 +228,35 @@ class World {
     this.solid(-12.4, 4, 1.4, 1.5); this.fridgeOpen = 0; this.fridgeWant = 0;
   }
 
-  crew() {
-    const looks = [
+  // A floating two-line label. Returns the function that sets its text.
+  sign(g, y) {
+    const sign = document.createElement('canvas'); sign.width = 512; sign.height = 150; const ctx = sign.getContext('2d'), tex = new THREE.CanvasTexture(sign); tex.colorSpace = THREE.SRGBColorSpace;
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })); tag.scale.set(1.7, .5, 1); tag.position.set(0, y, 0); g.add(tag);
+    const label = (a, b) => { if (label.k === a + b) return; label.k = a + b; ctx.clearRect(0, 0, 512, 150); ctx.fillStyle = 'rgba(16,30,23,.88)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(4, 4, 504, 142, 26) : ctx.rect(4, 4, 504, 142); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#f4ecd2'; ctx.font = '700 62px "Barlow Condensed",Arial'; ctx.fillText(a, 256, 66, 480); ctx.fillStyle = '#c6f432'; ctx.font = '600 48px "Barlow Condensed",Arial'; ctx.fillText(b, 256, 122, 480); tex.needsUpdate = true; };
+    label.tag = tag; return label;
+  }
+
+  // The old office computer beside the fridge. All upgrades are bought here.
+  computer() {
+    const g = new THREE.Group(); g.position.set(-12.1, 0, .2); g.rotation.y = Math.PI / 2; this.scene.add(g); this.pcPos = new THREE.Vector3(-11, 0, .2); this.solid(-12.1, .2, 1.1, 2.3);
+    const wood = this.mat('#8d6238'), beige = this.mat('#d9d0b4'), dark = this.mat('#2a2a27'), grey = this.mat('#b3aa8f');
+    this.box(2.3, .07, 1.05, wood, 0, .8, 0, g); for (const s of [-1, 1]) this.box(.08, .78, .95, wood, s * 1.05, .39, 0, g); this.box(2.05, .4, .05, wood, 0, .56, -.42, g);
+    this.box(.5, .06, .42, grey, -.12, .86, -.14, g); this.box(.2, .1, .2, grey, -.12, .92, -.14, g); this.box(1.02, .84, .16, beige, -.12, 1.38, .08, g); this.box(.86, .7, .45, beige, -.12, 1.38, -.2, g); this.box(.88, .68, .02, dark, -.12, 1.4, .165, g);
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 400; this.pcCtx = cv.getContext('2d'); this.pcTex = new THREE.CanvasTexture(cv); this.pcTex.colorSpace = THREE.SRGBColorSpace;
+    this.add(new THREE.PlaneGeometry(.84, .64), new THREE.MeshBasicMaterial({ map: this.pcTex }), -.12, 1.4, .18, g, false);
+    this.box(.72, .035, .25, beige, -.12, .855, .34, g); for (let i = 0; i < 4; i++) this.box(.66, .02, .04, grey, -.12, .878, .255 + i * .055, g); this.box(.09, .035, .13, beige, .42, .855, .36, g);
+    this.box(.26, .62, .6, beige, .82, 1.145, -.1, g); this.box(.18, .03, .01, dark, .82, 1.36, .205, g); this.box(.18, .03, .01, dark, .82, 1.28, .205, g); this.add(new THREE.SphereGeometry(.014, 8, 6), new THREE.MeshBasicMaterial({ color: '#c6f432' }), .88, .95, .205, g, false);
+    this.add(new THREE.CylinderGeometry(.05, .045, .12, 14), this.mat('#c8342c'), -.86, .895, .25, g);
+    this.pcLabel = this.sign(g, 2.2); this.pcScreen(false);
+  }
+  pcScreen(ready) {
+    if (this.pcReady === ready) return; this.pcReady = ready; const c = this.pcCtx; this.pcLabel('Computer', ready ? 'New bong ready' : 'All upgrades');
+    c.fillStyle = '#17513f'; c.fillRect(0, 0, 512, 400); ['#c6f432', '#ff8b3d', '#b79bff'].forEach((k, i) => { c.fillStyle = k; c.fillRect(28, 30 + i * 100, 60, 60); c.fillStyle = '#f4ecd2'; c.fillRect(24, 98 + i * 100, 68, 8); });
+    c.fillStyle = '#d9d3bd'; c.fillRect(130, 60, 350, 230); c.fillStyle = ready ? '#c4501a' : '#1f5a2c'; c.fillRect(136, 66, 338, 40); c.fillStyle = '#1c2c1d'; c.textAlign = 'center'; c.font = '900 50px Impact, sans-serif'; c.fillText(ready ? 'NEW BONG' : 'ConeOS', 305, 180, 320); c.fillText(ready ? 'READY' : '4.20', 305, 242, 320);
+    c.fillStyle = '#d9d3bd'; c.fillRect(0, 352, 512, 48); c.fillStyle = '#1f5a2c'; c.fillRect(8, 360, 90, 32); this.pcTex.needsUpdate = true;
+  }
+
+  crew() {    const looks = [
       { skin: '#b9804f', hair: '#17120f', shirt: '#c8342c', pants: '#2a3244', beard: true },
       { skin: '#d9a679', hair: '#4a2c17', shirt: '#2f6fc4', pants: '#4a4438', cap: '#e8a91e' },
       { skin: '#eec19d', hair: '#c9913f', shirt: '#e9e2cf', pants: '#33483a', long: true }
@@ -240,9 +267,8 @@ class World {
       const sofa = this.mat(['#4c6b57', '#5a4b6e', '#7a5638'][i]);
       this.box(1.5, .42, 1.1, sofa, 0, .25, -.1, g); this.box(1.5, 1, .3, sofa, 0, .75, -.62, g); for (const s of [-1, 1]) this.box(.26, .72, 1.15, sofa, s * .78, .4, -.1, g);
       this.solid(10.4, .7 + i * 3.3, 1.5, 1.9);
-      const sign = document.createElement('canvas'); sign.width = 512; sign.height = 150; const ctx = sign.getContext('2d'), tex = new THREE.CanvasTexture(sign); tex.colorSpace = THREE.SRGBColorSpace;
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })); tag.scale.set(1.7, .5, 1); tag.position.set(0, 2.15, 0); g.add(tag);
-      const label = (a, b) => { if (label.k === a + b) return; label.k = a + b; ctx.clearRect(0, 0, 512, 150); ctx.fillStyle = 'rgba(16,30,23,.88)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(4, 4, 504, 142, 26) : ctx.rect(4, 4, 504, 142); ctx.fill(); ctx.textAlign = 'center'; ctx.fillStyle = '#f4ecd2'; ctx.font = '700 62px "Barlow Condensed",Arial'; ctx.fillText(a, 256, 66, 480); ctx.fillStyle = '#c6f432'; ctx.font = '600 48px "Barlow Condensed",Arial'; ctx.fillText(b, 256, 122, 480); tex.needsUpdate = true; };
+      const label = this.sign(g, 2.15);
+
       const man = this.person(L); man.g.visible = false; man.g.position.set(0, -.04, .2); man.g.scale.setScalar(1.12); g.add(man.g);
       return { g, man, label, pos: new THREE.Vector3(9.4, 0, .7 + i * 3.3), hired: false, t: i * 3.1, bong: null };
     });
