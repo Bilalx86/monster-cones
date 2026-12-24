@@ -31,9 +31,9 @@ const ECON = (() => {
   const highGain = (g, level) => Math.min(HIGH_MAX, Math.round(10 * TUNE.high * Math.pow(g / 0.1, 0.4) / Math.pow(TUNE.highTol, (level - 1) / (LEVELS - 1))) / 10);
 
   const crew = [
-    { name: 'Ahmad', price: 2, rate: 2 },
-    { name: 'Gabriel', price: 30, rate: 2.5 },
-    { name: 'Jack', price: 500, rate: 3 }
+    { name: 'Ahmad', price: 2, rate: 2, says: "oi i'm too fried surely get me ice cold water" },
+    { name: 'Gabriel', price: 30, rate: 2.5, says: "mums soul i'm too fried surely have a mad feed" },
+    { name: 'Jack', price: 500, rate: 3, says: 'oi surely rack me a 2 pack qm' }
   ];
   // Grams per minute one crew member smokes with bong i.
   const crewGpm = (w, i) => nice(cone[i] * crew[w].rate);

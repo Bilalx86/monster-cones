@@ -239,6 +239,16 @@ function exhale(dt) {
   const big = S.bong / 49, n = dt * (26 + big * 22); cam.getWorldDirection(fwd); haze = Math.min(1, haze + dt * (.05 + big * .2));
   for (let i = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i--;) { const v = 2.3 + Math.random() * 1.5, j = () => (Math.random() - .5) * .55; world.puffs.emit(cam.position.x + fwd.x * .55, cam.position.y - .16 + fwd.y * .55, cam.position.z + fwd.z * .55, fwd.x * v + j(), fwd.y * v + j() * .7, fwd.z * v + j(), .22, 1.5 + big * 2.2, 2.8 + big * 2.4, .85); }
 }
+// Hired crew talk when you stand in front of them.
+let talker = -1; const sayAt = new THREE.Vector3(), SAY = $('say');
+function talk() {
+  let i = -1, d = 2.4; if (!panel && !S.done) world.workers.forEach((w, k) => { const n = near(w.pos); if (S.crew[k] && n < d) { d = n; i = k; } });
+  if (i >= 0) { const w = world.workers[i]; cam.updateMatrixWorld(); sayAt.set(0, 1.9, .05); w.g.localToWorld(sayAt).project(cam); if (sayAt.z > 1 || Math.abs(sayAt.x) > 1.1) i = -1; }
+  if (i !== talker) { if (talker >= 0) world.workers[talker].label.tag.visible = true; talker = i; SAY.hidden = i < 0; if (i >= 0) { SAY.textContent = E.crew[i].says; world.workers[i].label.tag.visible = false; } }
+  if (i < 0) return;
+  const bw = SAY.offsetWidth, bh = SAY.offsetHeight, x = (sayAt.x + 1) / 2 * innerWidth, y = (1 - sayAt.y) / 2 * innerHeight, l = Math.max(innerHeight < 480 ? 252 : 10, Math.min(innerWidth - bw - 10, x - bw / 2)), t = Math.max(innerHeight < 480 ? 12 : 112, Math.min(innerHeight - bh - 20, y - bh - 16));
+  SAY.style.transform = `translate(${l}px,${t}px)`; SAY.style.setProperty('--tail', Math.max(26, Math.min(bw - 26, x - l)) + 'px');
+}
 function ui() {
   world.board(S.left); world.setPile(S.left / E.TOTAL); if (world.shadowDirty) { world.shadowDirty = false; renderer.shadowMap.needsUpdate = true; }
   if (!started) return;
@@ -256,12 +266,12 @@ function ui() {
     else if (S.held === 'empty' && !atPile() && !atFridge()) { to = 'p'; if (S.cones < 3) h = 'Walk up to the weed pile. Push the joystick to walk, drag the right side to look'; }
     else if (S.cones < 2) h = { empty: 'Tap the button to grab a bud', bud: 'Now crush it', ground: 'Pack the cone', packed: 'Smoke it' }[S.held];
   }
-  if (S.left > 0) hint(h); $('cash').style.background = next ? 'var(--lime)' : ''; $('cash').style.color = next ? '#13230f' : ''; world.pcScreen(next); world.pcLabel.tag.visible = near(world.pcPos) > 2.4;
+  if (S.left > 0) hint(talker < 0 ? h : ''); $('cash').style.background = next ? 'var(--lime)' : ''; $('cash').style.color = next ? '#13230f' : ''; world.pcScreen(next); world.pcLabel.tag.visible = near(world.pcPos) > 2.4;
   A.visible = !!to; if (to === 'f') { A.position.x = -12; A.position.z = 4; A.userData.y = 2.9; } else if (to === 'c') { A.position.x = -12; A.position.z = .2; A.userData.y = 3; } else if (to) { A.position.x = 0; A.position.z = -9; A.userData.y = 5.4 * world.ps + 1.1; }
   if (panel === 'shop') { $('shopCash').textContent = money(S.cash); document.querySelectorAll('.buy').forEach(b => b.disabled = S.cash < +b.dataset.cost); const L = $('shopList'), mid = L.scrollTop + L.clientHeight / 2; want.sort((a, b) => Math.abs(a[1].parentNode.offsetTop - L.offsetTop - mid) - Math.abs(b[1].parentNode.offsetTop - L.offsetTop - mid)); const w = want.shift(); if (w && w[1].isConnected) { const i = el('img', 'ph'); i.alt = ''; i.src = thumb(w[0]); w[1].replaceWith(i); } }
 }
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; const dt = Math.min(.1, Math.max(0, raw)); tick(dt);
+  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; const dt = Math.min(.1, Math.max(0, raw)); tick(dt); if (started) talk();
   if ((uiT += dt) > .09) { uiT = 0; ui(); } if (started && (saveT += dt) > 3) { saveT = 0; save(); }
   // Drop resolution if the phone cannot keep up.
   if (!document.hidden && raw < .3) { slow += raw; if (++frames >= 90) { if (slow / frames > .027 && dpr > .8) { dpr = Math.max(.8, dpr * .82); resize(); } slow = frames = 0; } }
