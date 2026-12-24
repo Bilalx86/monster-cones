@@ -12,7 +12,7 @@ const ECON = (() => {
   const cone = Array.from({ length: LEVELS }, (_, i) => nice(0.1 * Math.pow(1000, i / (LEVELS - 1))));
 
   // Price of bong i, as a number of cones from the bong before it.
-  const TUNE = { first: 4, last: 55, curve: 1.6, tolFirst: 0.5, tolLast: 800, high: 8, highTol: 40 };
+  const TUNE = { first: 5, last: 62, curve: 1.6, tolFirst: 0.5, tolLast: 800, high: 20, highTol: 30 };
   const round2 = n => {
     if (n < 10) return Math.round(n * 10) / 10;
     const p = Math.pow(10, Math.floor(Math.log10(n)) - 1);
@@ -25,8 +25,8 @@ const ECON = (() => {
   const tolCost = level => round2(TUNE.tolFirst * Math.pow(TUNE.tolLast / TUNE.tolFirst, (level - 1) / (LEVELS - 2)));
 
   const hungerCap = level => 5 + level;                 // cones before you must eat
-  // High runs from 0 to 100 and always drops 1 every 3 seconds. At 100 you are too high until it falls to HIGH_OK.
-  const HIGH_MAX = 100, HIGH_OK = 85, HIGH_FADE = 1 / 3;
+  // High runs from 0 to 100 and always drops 1 every second. At 100 you are too high until it falls to HIGH_OK.
+  const HIGH_MAX = 100, HIGH_OK = 85, HIGH_FADE = 1;
   // More grams get you higher. Each tolerance level takes some of that away.
   const highGain = (g, level) => Math.min(HIGH_MAX, Math.round(10 * TUNE.high * Math.pow(g / 0.1, 0.4) / Math.pow(TUNE.highTol, (level - 1) / (LEVELS - 1))) / 10);
 
