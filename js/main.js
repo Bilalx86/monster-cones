@@ -8,13 +8,15 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- state and saving ---------- */
 const KEY = 'monster-cones-save';
-const fresh = () => ({ run: Date.now(), left: E.TOTAL, cash: 0, bong: 0, hunLv: 1, highLv: 1, hunger: 0, high: 0, lock: 0, crew: [false, false, false], time: 0, cones: 0, meals: 0, held: 'empty', done: false, sound: true });
+const fresh = () => ({ v: 2, run: Date.now(), left: E.TOTAL, cash: 0, bong: 0, hunLv: 1, highLv: 1, hunger: 0, high: 0, lock: 0, crew: [false, false, false], time: 0, cones: 0, meals: 0, held: 'empty', done: false, sound: true });
 let S = fresh(), blank = true, cloud = null, cloudBusy = false, cloudAt = 0;
 const valid = d => d && typeof d.left === 'number' && Array.isArray(d.crew) && d.bong >= 0 && d.bong < E.LEVELS;
+// Saves from before the 0 to 100 high meter counted high in cones.
+const upgrade = d => d.v === 2 ? d : { ...d, v: 2, high: d.lock > 0 ? E.HIGH_MAX : Math.min(99, (d.high || 0) / (7 + (d.highLv || 1)) * 100), lock: d.lock > 0 ? 1 : 0 };
 // The newest game wins. In the same game, the one that has been played longer wins.
 const newer = (a, b) => a.run !== b.run ? a.run > b.run : a.time > b.time;
-const load = d => { S = { ...fresh(), ...d, crew: [...d.crew] }; if (world) applyState(); };
-try { const d = JSON.parse(localStorage.getItem(KEY)); if (valid(d)) { S = { ...fresh(), ...d }; blank = false; } } catch (e) {}
+const load = d => { S = { ...fresh(), ...upgrade(d), crew: [...d.crew] }; if (world) applyState(); };
+try { const d = JSON.parse(localStorage.getItem(KEY)); if (valid(d)) { S = { ...fresh(), ...upgrade(d) }; blank = false; } } catch (e) {}
 function save(force) {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
   if (cloud && !cloudBusy && started && (force || performance.now() - cloudAt > 20000)) {
@@ -56,7 +58,7 @@ const tags = () => world.workers.forEach((w, i) => w.label(E.crew[i].name, S.cre
 
 /* ---------- actions ---------- */
 let phase = null, pt = 0, holding = false, tap = false, lastGrab = null;
-const capH = () => E.hungerCap(S.hunLv), capG = () => E.highCap(S.highLv);
+const capH = () => E.hungerCap(S.hunLv), wait = () => Math.max(1, Math.ceil((S.high - E.HIGH_OK) / E.HIGH_FADE));
 const near = p => Math.hypot(me.p.x - p.x, me.p.z - p.z);
 const atPile = () => S.left > 0 && Math.hypot(me.p.x, me.p.z + 9) < world.pileR + 2.1;
 const atFridge = () => near(world.fridgePos) < 2.7;
@@ -72,7 +74,7 @@ function action() {
   if (S.held === 'bud') return { t: 'Crush', go: () => begin('crush') };
   if (S.held === 'ground') return { t: 'Pack cone', go: () => begin('pack') };
   if (S.hunger >= capH()) return { t: 'Too hungry', s: 'eat first', off: 1, why: 'You have the munchies. Get food from the fridge' };
-  if (S.lock > 0) return { t: 'Too high', s: Math.ceil(S.lock) + ' s', off: 1, why: 'You are too high. Wait to come down' };
+  if (S.lock > 0) return { t: 'Too high', s: wait() + ' s', off: 1, why: 'You are too high. Wait to come down' };
   return { t: 'Smoke', s: grams(Math.min(S.left, E.cone[S.bong])), go: () => begin('smoke') };
 }
 function begin(p) { phase = p; pt = 0; if (p !== 'exhale') SOUND[p](); else SOUND.exhale(S.bong / 49); if (p === 'eat') { hands.foodI = S.meals % hands.foods.length; world.fridgeWant = 1; } }
@@ -81,8 +83,8 @@ function finish() {
   if (p === 'grab') S.held = 'bud'; else if (p === 'crush') S.held = 'ground'; else if (p === 'pack') S.held = 'packed';
   else if (p === 'eat') { S.hunger = 0; S.meals++; world.fridgeWant = 0; }
   else if (p === 'smoke') {
-    const g = Math.min(S.left, E.cone[S.bong]); smokeGrams(g); S.held = 'empty'; S.cones++; S.hunger = Math.min(capH(), S.hunger + 1); S.high = Math.min(capG(), S.high + 1);
-    if (S.high >= capG() - 1e-6) { S.lock = E.cooldown(S.highLv); S.high = capG(); }
+    const g = Math.min(S.left, E.cone[S.bong]); smokeGrams(g); S.held = 'empty'; S.cones++; S.hunger = Math.min(capH(), S.hunger + 1); S.high = Math.min(E.HIGH_MAX, S.high + E.highGain(g, S.highLv));
+    if (S.high >= E.HIGH_MAX) S.lock = 1;
     gain('+' + money(g)); begin('exhale');
   }
   save();
@@ -165,7 +167,7 @@ function drawShop() {
     });
     want.sort((a, b) => Math.abs(a[0] - S.bong - 1) - Math.abs(b[0] - S.bong - 1));
   } else if (tab === 'body') {
-    [['hunLv', 'Hunger tolerance', 'var(--orange)', l => `${E.hungerCap(l)} cones before you need to eat`], ['highLv', 'High tolerance', 'var(--violet)', l => `${E.highCap(l)} cones before you are too high, then ${Math.round(E.cooldown(l))} s to come down`]].forEach(([k, n, c, f]) => {
+    [['hunLv', 'Hunger tolerance', 'var(--orange)', l => `${E.hungerCap(l)} cones before you need to eat`], ['highLv', 'High tolerance', 'var(--violet)', l => `Your ${grams(E.cone[S.bong])} cone adds ${E.highGain(E.cone[S.bong], l)} high`]].forEach(([k, n, c, f]) => {
       const l = S[k], r = el('div', 'row two'), m = el('div'), p = el('div', 'pip'), b = el('b'); b.style.cssText = `width:${l * 2}%;background:${c}`; p.append(b);
       m.append(el('h3', '', `${n}, level ${l} of 50`), el('p', '', f(l))); if (l < 50) m.append(el('p', '', 'Next: ' + f(l + 1))); m.append(p); r.append(m, l < 50 ? buyBtn(E.tolCost(l), () => buyTol(k)) : el('span', 'own', 'Max')); L.append(r);
     });
@@ -174,8 +176,9 @@ function drawShop() {
   });
   if (same) L.scrollTop = keep; else { const n = $('nextRow'); if (n) L.scrollTop = Math.max(0, n.offsetTop - L.offsetTop - 110); }
 }
-function open(id) { panel = id; lift(); $(id).hidden = false; if (id === 'shop') { shopKey = ''; drawShop(); } else menuText(); }
-function close() { $(panel).hidden = true; panel = null; save(); }
+function open(id) { panel = id; lift(); $(id).hidden = false; if (id === 'shop') { shopKey = ''; drawShop(); } else if (id === 'menu') menuText(); }
+function close() { $(panel).hidden = true; panel = null; if (started) save(); }
+$('tutBtn').onclick = () => open('tut'); $('tutBtn2').onclick = () => { close(); open('tut'); };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = close); document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { SOUND.start(); tab = tab === b.dataset.tab ? null : b.dataset.tab; drawShop(); }); $('winX').onclick = () => { tab = null; drawShop(); };
 let guide = 0; $('cash').onclick = () => { guide = performance.now() + 9000; }; $('menuBtn').onclick = () => open('menu');
 function menuText() { $('sndBtn').textContent = S.sound ? 'Sound is on' : 'Sound is off'; $('record').textContent = `Played ${clock(S.time)}. ${S.cones.toLocaleString('en-US')} cones smoked, ${S.meals.toLocaleString('en-US')} meals eaten.`; $('wipe').className = 'menu-btn'; $('wipe').textContent = 'Start a new game'; if (!$('saveNote').textContent) $('saveNote').textContent = 'Your game saves on this device by itself.'; }
@@ -201,7 +204,7 @@ if ('serviceWorker' in navigator && /(^|\.)github\.io$|^localhost$/.test(locatio
 
 /* ---------- title ---------- */
 function titleText() { $('sub').textContent = S.time > 5 ? `${fmt(S.left)} g left, bong ${S.bong + 1} of 50` : ''; }
-$('playBtn').onclick = () => { SOUND.start(); started = true; $('title').hidden = true; $('play').hidden = false; me.p.set(2, 1.65, 10); me.yaw = .12; me.pitch = -.02; if (S.done) showEnd(); };
+$('playBtn').onclick = () => { SOUND.start(); started = true; $('title').hidden = true; $('play').hidden = false; me.p.set(2, 1.65, 10); me.yaw = .12; me.pitch = -.02; if (S.done) showEnd(); else if (!S.cones && S.time < 5) open('tut'); };
 
 /* ---------- frame loop ---------- */
 const pct = (id, v, max, text) => { const b = $(id); b.querySelector('b').style.width = Math.min(100, v / max * 100) + '%'; b.lastElementChild.textContent = text; };
@@ -213,7 +216,7 @@ function tick(dt) {
     // crew
     let gpm = 0; S.crew.forEach((h, i) => { if (h) gpm += E.crewGpm(i, S.bong); }); if (gpm && S.left > 0) smokeGrams(gpm * dt / 60);
     // high wears off
-    if (S.lock > 0) { S.lock = Math.max(0, S.lock - dt); S.high = capG() * S.lock / E.cooldown(S.highLv); } else S.high = Math.max(0, S.high - E.HIGH_FADE * dt);
+    S.high = Math.max(0, S.high - E.HIGH_FADE * dt); if (S.high <= E.HIGH_OK) S.lock = 0;
     // walking
     let x = stick.x + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), y = stick.y + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (panel || !$('end').hidden) x = y = 0; const e = 1 - Math.exp(-dt * 12); me.v.x += (x - me.v.x) * e; me.v.y += (y - me.v.y) * e;
@@ -224,7 +227,7 @@ function tick(dt) {
     if (!phase && (holding || tap) && !panel) { const a = action(); if (a.go && !a.off) { a.go(); if (a.once) holding = false; } else if (tap) { SOUND.no(); if (a.why) hint(a.why); } tap = false; }
     if (doorT >= 0) { doorT += dt; world.setDoor(Math.min(1, doorT / 3.4)); me.yaw += Math.atan2(Math.sin(Math.PI - me.yaw), Math.cos(Math.PI - me.yaw)) * Math.min(1, dt * 2); $('fade').style.opacity = Math.max(0, Math.min(1, (doorT - 3.6) / 1.4)); if (doorT > 5.2) { doorT = -1; $('fade').style.opacity = 0; showEnd(); save(true); } }
   }
-  const k = S.high / capG(), sw = calm || !started ? 0 : k * k;
+  const k = S.high / E.HIGH_MAX, sw = calm || !started ? 0 : k * k;
   if (started) {
     cam.position.copy(me.p); cam.position.y += Math.sin(me.walk * 2) * .035; cam.rotation.set(me.pitch + Math.sin(time * .9) * .025 * sw, me.yaw + Math.sin(time * .7) * .03 * sw, Math.sin(time * .55) * .06 * sw);
     const f = baseFov + Math.sin(time * 1.1) * 5 * sw; if (Math.abs(f - cam.fov) > .02) { cam.fov = f; cam.updateProjectionMatrix(); }
@@ -240,7 +243,7 @@ function ui() {
   world.board(S.left); world.setPile(S.left / E.TOTAL); if (world.shadowDirty) { world.shadowDirty = false; renderer.shadowMap.needsUpdate = true; }
   if (!started) return;
   $('left').firstChild.nodeValue = (S.left < 1000 ? S.left.toFixed(1) : Math.ceil(S.left).toLocaleString('en-US')) + ' '; $('cash').textContent = money(S.cash);
-  pct('hb', S.hunger, capH(), `${S.hunger}/${capH()}`); pct('gb', S.high, capG(), S.lock > 0 ? Math.ceil(S.lock) + ' s' : `${Math.round(S.high)}/${capG()}`); $('haze').style.opacity = Math.pow(S.high / capG(), 2) * .8;
+  pct('hb', S.hunger, capH(), `${S.hunger}/${capH()}`); pct('gb', S.high, E.HIGH_MAX, Math.round(S.high)); $('haze').style.opacity = Math.pow(S.high / E.HIGH_MAX, 2) * .8;
   const a = action(), busy = phase && phase !== 'exhale', T = $('actT'), label = busy ? { grab: 'Grabbing', crush: 'Crushing', pack: 'Packing', smoke: 'Ripping', eat: 'Eating' }[phase] : a.t, sub = busy ? '' : a.s || '', key = label + sub;
   if (T.dataset.k !== key) { T.dataset.k = key; T.textContent = label; if (sub) T.append(el('small', 'num', sub)); } act.classList.toggle('off', !busy && !!a.off);
   // guidance
@@ -248,7 +251,7 @@ function ui() {
   if (S.left > 0 && !phase) {
     if (starving && !atFridge()) { to = 'f'; h = 'You have the munchies. Go to the fridge'; }
     else if (performance.now() < guide && !atPC()) { to = 'c'; h = 'Upgrades are on the computer, next to the fridge'; }
-    else if (next && S.bong < 4 && S.held === 'empty' && !atPC()) { to = 'c'; h = 'You can afford a new bong. Go to the computer'; } else if (S.lock > 0) h = `Too high to smoke. ${Math.ceil(S.lock)} s to come down`;
+    else if (next && S.bong < 4 && S.held === 'empty' && !atPC()) { to = 'c'; h = 'You can afford a new bong. Go to the computer'; } else if (S.lock > 0) h = `Too high to smoke. ${wait()} s to come down`;
     else if (atPC() && S.bong < 2) h = 'Tap the button to use the computer';
     else if (S.held === 'empty' && !atPile() && !atFridge()) { to = 'p'; if (S.cones < 3) h = 'Walk up to the weed pile. Push the joystick to walk, drag the right side to look'; }
     else if (S.cones < 2) h = { empty: 'Tap the button to grab a bud', bud: 'Now crush it', ground: 'Pack the cone', packed: 'Smoke it' }[S.held];
