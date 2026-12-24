@@ -11,7 +11,7 @@ It is plain HTML and JavaScript with three.js, and has no build step. Serve this
 | `js/world.js` | Warehouse, weed pile, fridge, crew, smoke |
 | `js/hands.js` | First-person hands and animations |
 | `js/sound.js` | Sound effects |
-| `js/main.js` | Controls, shop, saving, game loop |
+| `js/main.js` | Controls, upgrade computer, saving, game loop |
 | `sw.js`, `manifest.webmanifest` | Home screen install and offline play |
 
 Saves live in the browser on each device. Menu > Move your save copies one to another address or device.
